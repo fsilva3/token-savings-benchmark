@@ -1,0 +1,7 @@
+{
+  "id": "003-feature-item-search",
+  "kind": "feature",
+  "fixture": "fastapi_app",
+  "test_command": "python -m pytest -q",
+  "description_file": "description.md"
+}

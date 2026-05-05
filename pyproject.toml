@@ -1,0 +1,30 @@
+[project]
+name = "token-savings-benchmark"
+version = "0.1.0"
+description = "Benchmark four Claude Code approaches (baseline, caveman, code-review-graph, combined) on token efficiency vs accuracy"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=0.40.0",
+    "tree-sitter>=0.23.0",
+    "tree-sitter-language-pack>=0.3.0",
+    "code-review-graph>=2.1.0",
+    "pytest>=8.0.0",
+    "fastapi>=0.110.0",
+    "httpx>=0.27.0",
+    "uvicorn>=0.29.0",
+    "pyjwt>=2.8.0",
+    "pydantic>=2.6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0", "ruff>=0.4.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["benchmark*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,7 @@
+{
+  "id": "001-base-todo-api",
+  "kind": "base",
+  "fixture": null,
+  "test_command": "python -m pytest -q",
+  "description_file": "description.md"
+}

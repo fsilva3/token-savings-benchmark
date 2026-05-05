@@ -1,0 +1,7 @@
+{
+  "id": "002-bug-token-expiry",
+  "kind": "bug_fix",
+  "fixture": "fastapi_app",
+  "test_command": "python -m pytest -q",
+  "description_file": "description.md"
+}
