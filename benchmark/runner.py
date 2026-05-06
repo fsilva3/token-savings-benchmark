@@ -13,8 +13,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -56,12 +58,23 @@ def _crg_build(workdir: Path, timeout: int = 120) -> tuple[float, str]:
     if crg is None:
         return 0.0, "code-review-graph_not_on_path"
     t0 = time.monotonic()
+    # Pin the repo root to the workdir. Without this, crg walks up from `cwd`
+    # looking for `.git` and resolves to the benchmark repo itself — which
+    # means parallel approaches all share one `.code-review-graph/graph.db`
+    # and collide on SQLite's WAL lock.
+    import os
+    env = {
+        **os.environ,
+        "CRG_REPO_ROOT": str(workdir),
+        "CRG_DATA_DIR": str(workdir / ".code-review-graph"),
+    }
     try:
         proc = subprocess.run(
-            [crg, "build"],
+            [crg, "build", "--repo", str(workdir)],
             cwd=workdir,
             capture_output=True,
             timeout=timeout,
+            env=env,
         )
     except subprocess.TimeoutExpired:
         return time.monotonic() - t0, "build_timeout"
@@ -104,7 +117,7 @@ def run_one(task: Task, approach: Approach, run_idx: int, model: str,
                 task_id=task.id,
                 task_description=task.description,
                 workdir=workdir,
-                model=model if model != DEFAULT_MODEL else None,  # let CLI pick default
+                model=model,
             )
         else:
             raise ValueError(f"unknown runner: {runner}")
@@ -171,6 +184,10 @@ def main() -> int:
                          "authors deploy them).")
     ap.add_argument("--output", type=Path, default=None,
                     help="Write JSON results to this file (default: results/<ts>.json).")
+    ap.add_argument("--max-parallel", type=int, default=0,
+                    help="Max approaches to run in parallel per task. "
+                         "0 (default) = one worker per selected approach. "
+                         "Set to 1 to force fully sequential execution.")
     args = ap.parse_args()
 
     tasks = discover_tasks()
@@ -204,26 +221,49 @@ def main() -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     results: list[dict] = []
+    io_lock = threading.Lock()
+
+    def _record(r: dict) -> None:
+        with io_lock:
+            results.append(r)
+            # Write incrementally so a crash mid-run still leaves usable data
+            out_path.write_text(json.dumps({
+                "model": args.model,
+                "results": results,
+            }, indent=2))
+            tag = "PASS" if r.get("success") else "FAIL"
+            tok = r.get("total_input_tokens", 0) + r.get("total_output_tokens", 0)
+            model_used = r.get("model", "") or args.model
+            build_s = r.get("graph_build_seconds", 0) or 0
+            graph_build_str = f" | graph_build={build_s:.1f}s" if build_s else ""
+            print(f"  -> [{r.get('task_id')} | {r.get('approach')} | "
+                  f"run {r.get('run_idx')}] {tag} | model={model_used} | "
+                  f"tokens={tok} | turns={r.get('num_turns', 0)}"
+                  f"{graph_build_str}",
+                  file=sys.stderr, flush=True)
+
+    def _run_approach(task: Task, approach: Approach) -> None:
+        """Run all `runs` of a single approach sequentially. Approaches run in
+        parallel across threads, but within an approach we stay serial to avoid
+        racing retries against each other and to bound rate-limit pressure."""
+        for i in range(1, args.runs + 1):
+            r = run_one(task, approach, i, args.model,
+                        graph_impl=args.graph_impl,
+                        runner=args.runner)
+            _record(r)
+
+    max_workers = args.max_parallel if args.max_parallel > 0 else len(approaches)
+    max_workers = max(1, min(max_workers, len(approaches)))
+
     for task in tasks:
-        for approach in approaches:
-            for i in range(1, args.runs + 1):
-                r = run_one(task, approach, i, args.model,
-                            graph_impl=args.graph_impl,
-                            runner=args.runner)
-                results.append(r)
-                # Write incrementally so a crash mid-run still leaves usable data
-                out_path.write_text(json.dumps({
-                    "model": args.model,
-                    "results": results,
-                }, indent=2))
-                tag = "PASS" if r.get("success") else "FAIL"
-                tok = r.get("total_input_tokens", 0) + r.get("total_output_tokens", 0)
-                model_used = r.get("model", "") or args.model
-                build_s = r.get("graph_build_seconds", 0) or 0
-                graph_build_str = f" | graph_build={build_s:.1f}s" if build_s else ""
-                print(f"  -> {tag} | model={model_used} | tokens={tok} | "
-                      f"turns={r.get('num_turns', 0)} | {graph_build_str}",
-                      file=sys.stderr, flush=True)
+        if max_workers == 1 or len(approaches) == 1:
+            for approach in approaches:
+                _run_approach(task, approach)
+        else:
+            with ThreadPoolExecutor(max_workers=max_workers) as ex:
+                futures = [ex.submit(_run_approach, task, a) for a in approaches]
+                for f in futures:
+                    f.result()
 
     print(f"\nresults written to {out_path}", file=sys.stderr)
     return 0

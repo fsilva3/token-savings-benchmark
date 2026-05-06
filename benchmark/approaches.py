@@ -29,15 +29,28 @@ Stop when tests pass or when you cannot make further progress.
 """
 
 
+GRAPH_SYSTEM_PROMPT = (
+    "A `get_relevant_context` tool is available. Call it FIRST with the task "
+    "description to get a minimal subgraph of the codebase (files, function "
+    "signatures, call relationships) relevant to the change. Only read full file "
+    "contents when the subgraph is insufficient."
+)
+
+# For the claude-code runner the graph is served by the upstream code-review-graph
+# MCP server, whose entry-point tool is named get_minimal_context_tool (not
+# get_relevant_context). Reference the correct name so Claude actually uses it.
+CC_GRAPH_SYSTEM_PROMPT = (
+    "A `get_minimal_context_tool` MCP tool is available. Call it FIRST with the "
+    "task description to get a compact subgraph of the codebase (files, function "
+    "signatures, call relationships) relevant to the change. Only read full file "
+    "contents when the subgraph is insufficient."
+)
+
+
 def build_system_prompt(approach: Approach) -> str:
     parts = [BASE_AGENT_SYSTEM]
     if approach.uses_caveman:
         parts.append(CAVEMAN_SYSTEM_PROMPT)
     if approach.uses_graph:
-        parts.append(
-            "A `get_relevant_context` tool is available. Call it FIRST with the task "
-            "description to get a minimal subgraph of the codebase (files, function "
-            "signatures, call relationships) relevant to the change. Only read full file "
-            "contents when the subgraph is insufficient."
-        )
+        parts.append(GRAPH_SYSTEM_PROMPT)
     return "\n\n".join(parts)

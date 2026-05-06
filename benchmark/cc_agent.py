@@ -27,11 +27,11 @@ import time
 from pathlib import Path
 
 from benchmark.agent import RunResult, TurnUsage
-from benchmark.approaches import Approach
+from benchmark.approaches import CC_GRAPH_SYSTEM_PROMPT, Approach
 from benchmark.caveman import CAVEMAN_SYSTEM_PROMPT
 
 DEFAULT_TIMEOUT_SECONDS = 600
-DEFAULT_BUDGET_USD = 1.50
+DEFAULT_BUDGET_USD = 5.50
 CLAUDE_BIN = shutil.which("claude") or "claude"
 
 
@@ -95,6 +95,8 @@ class ClaudeCodeAgent:
             cmd += ["--model", self.model]
         if self.approach.uses_caveman:
             cmd += ["--append-system-prompt", CAVEMAN_SYSTEM_PROMPT]
+        if self.approach.uses_graph:
+            cmd += ["--append-system-prompt", CC_GRAPH_SYSTEM_PROMPT]
 
         return cmd, None
 

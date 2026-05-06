@@ -72,29 +72,35 @@ python -m benchmark.runner --task 002-bug-token-expiry --approach baseline
 Full matrix (3 tasks × 4 approaches × 3 runs = 36 runs), **subscription**:
 
 ```bash
-python -m benchmark.runner --runner claude-code --runs 3 --output results/cc.json
-python -m analysis.compare results/cc.json
+# Each run writes results/run-<timestamp>.json automatically
+python -m benchmark.runner --runner claude-code --runs 3
+python -m analysis.compare results/run-*.json
 ```
 
-Comparing different models
+Comparing different models:
 ```bash
-python -m benchmark.runner --runner claude-code --model claude-sonnet-4-6 --runs 3 --output results/cc.json
+# Run once per model; each gets its own timestamped file
+python -m benchmark.runner --runner claude-code --model claude-sonnet-4-6 --runs 3
+python -m benchmark.runner --runner claude-code --model claude-opus-4-7   --runs 1
+python -m analysis.compare results/run-*.json
 ```
 
 Same matrix on the **API**:
 
 ```bash
-python -m benchmark.runner --runner sdk --runs 1 --output results/sdk.json
-python -m analysis.compare results/sdk.json
+python -m benchmark.runner --runner sdk --runs 1
+python -m analysis.compare results/run-*.json
 ```
 
 A/B compare local vs upstream graph backends (sdk runner only):
 
 ```bash
-python -m benchmark.runner --runner sdk --graph-impl local    --output results/local.json
-python -m benchmark.runner --runner sdk --graph-impl upstream --output results/upstream.json
-python -m analysis.compare results/local.json results/upstream.json
+python -m benchmark.runner --runner sdk --graph-impl local
+python -m benchmark.runner --runner sdk --graph-impl upstream
+python -m analysis.compare results/run-*.json
 ```
+
+> **Tip:** pass `--output results/my-label.json` to give a run a memorable name instead of a timestamp.
 
 ## Offline tests
 

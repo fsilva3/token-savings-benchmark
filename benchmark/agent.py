@@ -74,6 +74,10 @@ class RunResult:
         return sum(t.cache_read_input_tokens for t in self.turns)
 
     @property
+    def total_cache_creation_tokens(self) -> int:
+        return sum(t.cache_creation_input_tokens for t in self.turns)
+
+    @property
     def num_turns(self) -> int:
         return len(self.turns)
 
@@ -88,6 +92,7 @@ class RunResult:
             "total_input_tokens": self.total_input_tokens,
             "total_output_tokens": self.total_output_tokens,
             "total_cache_read_tokens": self.total_cache_read_tokens,
+            "total_cache_creation_tokens": self.total_cache_creation_tokens,
             "total_cost_usd": round(self.total_cost_usd, 6),
             "elapsed_seconds": round(self.elapsed_seconds, 2),
             "graph_build_seconds": round(self.graph_build_seconds, 2),

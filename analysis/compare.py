@@ -25,40 +25,36 @@ def aggregate(results: list[dict]) -> dict:
     """Group by (task_id, approach, model) and compute stats."""
     groups: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
     for r in results:
-        groups[(r["task_id"], r["approach"], r["model"])].append(r)
+        groups[(r["model"], r["approach"], r["task_id"])].append(r)
 
     table = []
     for (task_id, approach, model), rs in sorted(groups.items()):
         successes = [r for r in rs if r.get("success")]
         in_tokens = [r.get("total_input_tokens", 0) for r in rs]
         out_tokens = [r.get("total_output_tokens", 0) for r in rs]
-        cache_tokens = [r.get("total_cache_read_tokens", 0) for r in rs]
+        cache_read_tokens = [r.get("total_cache_read_tokens", 0) for r in rs]
+        cache_creation_tokens = [r.get("total_cache_creation_tokens", 0) for r in rs]
+        effective_in = [i + cr + cc for i, cr, cc in
+                        zip(in_tokens, cache_read_tokens, cache_creation_tokens)]
         turns = [r.get("num_turns", 0) for r in rs]
-        # edited_counts = [len(r.get("edited_files") or []) for r in rs]
-        # models = sorted({r.get("model") for r in rs if r.get("model")})
+        cost_usd = [r.get("total_cost_usd", 0.0) for r in rs]
         table.append({
-            "task_id": task_id,
-            "approach": approach,
             "model": model,
+            "approach": approach,
+            "task_id": task_id,
             "runs": len(rs),
             "pass_rate": round(len(successes) / len(rs), 2) if rs else 0,
-            "input_tokens_mean": int(statistics.mean(in_tokens)) if in_tokens else 0,
-            "output_tokens_mean": int(statistics.mean(out_tokens)) if out_tokens else 0,
-            "cache_tokens_mean": int(statistics.mean(cache_tokens)) if cache_tokens else 0,
-            "total_tokens_mean": int(statistics.mean(in_tokens) + statistics.mean(out_tokens))
-                                 if in_tokens else 0,
-            "turns_mean": round(statistics.mean(turns), 1) if turns else 0
-            # "files_edited_mean": round(statistics.mean(edited_counts), 1) if edited_counts else 0,
+            "effective_input_mean": int(statistics.mean(effective_in)) if effective_in else 0,
+            "output_mean": int(statistics.mean(out_tokens)) if out_tokens else 0,
+            "turns_mean": round(statistics.mean(turns), 1) if turns else 0,
+            "cost_usd_mean": round(statistics.mean(cost_usd), 4) if cost_usd else 0.0,
         })
     return {"table": table}
 
 
 def render(agg: dict) -> str:
     cols = ["task_id", "approach", "model", "runs", "pass_rate",
-            "input_tokens_mean", "output_tokens_mean", "cache_tokens_mean",
-            "total_tokens_mean", "turns_mean",
-             # "files_edited_mean"
-            ]
+            "effective_input_mean", "output_mean", "turns_mean", "cost_usd_mean"]
     widths = {c: max(len(c), max((len(str(row[c])) for row in agg["table"]), default=0))
               for c in cols}
     header = " | ".join(c.ljust(widths[c]) for c in cols)
